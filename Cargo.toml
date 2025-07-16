@@ -10,12 +10,19 @@ members = [
 ]
 
 default-members = ["bin/artemis", "bin/cli"]
+resolver = "2"
 
 [workspace.dependencies]
 ## eth
 ethers = { version = "2", features = ["ws", "rustls"]}
 ethers-signers = "2.0"
 
+## wasm-bindgen
+wasm-bindgen = "0.2.88"
+wasm-bindgen-macro = "0.2.88"
+wasm-bindgen-backend = "0.2.88"
+wasm-bindgen-shared = "0.2.88"
+wasm-bindgen-macro-support = "0.2.88"
 
 [profile.release]
 panic = 'abort'

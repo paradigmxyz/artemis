@@ -1,11 +1,11 @@
 use anyhow::Result;
 use async_trait::async_trait;
 use ethers::types::Transaction;
-use fiber::{
-    eth::{CompactBeaconBlock, ExecutionPayload, ExecutionPayloadHeader},
-    Client,
-};
+use fiber::Client;
+use alloy::consensus::{Block, TxEnvelope};
+use alloy::consensus::transaction::Recovered;
 use futures::StreamExt;
+use ethereum_consensus::types::mainnet::SignedBeaconBlock;
 
 use artemis_core::types::{Collector, CollectorStream};
 
@@ -17,24 +17,18 @@ const FIBER_DEFAULT_URL: &str = "beta.fiberapi.io:8080";
 #[allow(missing_docs)]
 pub enum Event {
     Transaction(Transaction),
-    ExectionHeader(ExecutionPayloadHeader),
-    ExecutionPayload(ExecutionPayload),
-    BeaconBlock(CompactBeaconBlock),
+    ExecutionPayload(Block<TxEnvelope>),
+    BeaconBlock(SignedBeaconBlock),
 }
 
 /// Fiber collector stream type, used to specify which stream to subscribe to.
 pub enum StreamType {
     /// Subscribe to new pending transactions as seen by the Fiber network.
     Transactions,
-    /// Subscribe to new [ExecutionPayloadHeader]s, which contain the block header without the
-    /// transaction objects. This stream is (on avg) 20-30ms faster than the [StreamType::ExecutionPayloads].
-    ExecutionHeaders,
     /// Subscribe to new [ExecutionPayload]s, which contain both the block header and the full
     /// transaction objects as [ethers::types::Transaction]s.
     ExecutionPayloads,
-    /// Subscribe to new [CompactBeaconBlock]s, which contain the consensus-layer block info.
-    /// Refer to the official [Fiber-rs client types](https://github.com/chainbound/fiber-rs/blob/c2f28b28250d52ebb6591d7517e55ead98c041d0/src/eth.rs#L173)
-    /// for more info on the streamed objects.
+    /// Subscribe to new [SignedBeaconBlock]s, which contain the consensus-layer block info.
     BeaconBlocks,
 }
 
@@ -55,7 +49,7 @@ impl FiberCollector {
     /// - `api_key`: The Fiber API key to use
     /// - `ty`: The type of stream to subscribe to
     pub async fn new(api_key: String, ty: StreamType) -> Self {
-        let client = Client::connect(FIBER_DEFAULT_URL.into(), api_key.clone())
+        let client = Client::connect(FIBER_DEFAULT_URL, api_key.clone())
             .await
             .expect("failed to connect to Fiber");
 
@@ -77,13 +71,13 @@ impl FiberCollector {
     pub async fn get_event_stream(&self) -> Result<CollectorStream<'_, Event>> {
         match self.ty {
             StreamType::Transactions => {
-                let stream = self.client.subscribe_new_txs(None).await;
-                let stream = stream.map(Event::Transaction);
-                Ok(Box::pin(stream))
-            }
-            StreamType::ExecutionHeaders => {
-                let stream = self.client.subscribe_new_execution_headers().await;
-                let stream = stream.map(Event::ExectionHeader);
+                let stream = self.client.subscribe_new_transactions(None).await;
+                let stream = stream.map(|recovered_tx: Recovered<TxEnvelope>| {
+                    // Convert Recovered<TxEnvelope> to Transaction
+                    let _tx_envelope = recovered_tx.into_inner();
+                    // TODO: 实现 TxEnvelope 到 ethers::types::Transaction 的转换
+                    Event::Transaction(Transaction::default())
+                });
                 Ok(Box::pin(stream))
             }
             StreamType::ExecutionPayloads => {
