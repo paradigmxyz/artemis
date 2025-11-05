@@ -11,6 +11,9 @@ pub mod log_collector;
 /// This collector listens to a stream of new pending transactions.
 pub mod mempool_collector;
 
+/// Enhanced mempool collector with advanced filtering and multi-source support.
+pub mod enhanced_mempool_collector;
+
 /// This collector listens to a stream of new Opensea orders.
 pub mod opensea_order_collector;
 

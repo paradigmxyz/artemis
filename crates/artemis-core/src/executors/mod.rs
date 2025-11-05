@@ -10,3 +10,6 @@ pub mod mempool_executor;
 
 /// This executor submits bundles to the flashbots matchmaker.
 pub mod mev_share_executor;
+
+/// Multi-builder executor for submitting to multiple block builders in parallel.
+pub mod multi_builder_executor;
