@@ -1,3 +1,6 @@
+use alloy::consensus::EthereumTypedTransaction;
+use alloy::consensus::TxEip4844;
+use alloy::rpc::types::Log;
 use anyhow::Result;
 use async_trait::async_trait;
 use ethers::types::Transaction;
@@ -7,7 +10,6 @@ use tokio_stream::StreamExt;
 
 use crate::collectors::block_collector::NewBlock;
 use crate::collectors::opensea_order_collector::OpenseaOrder;
-use crate::executors::flashbots_executor::FlashbotsBundle;
 use crate::executors::mempool_executor::SubmitTxToMempool;
 
 /// A stream of events emitted by a [Collector](Collector).
@@ -96,6 +98,7 @@ where
 
 /// Convenience enum containing all the events that can be emitted by collectors.
 pub enum Events {
+    BlockLogs(Vec<Log>),
     NewBlock(NewBlock),
     Transaction(Transaction),
     OpenseaOrder(Box<OpenseaOrder>),
@@ -103,6 +106,7 @@ pub enum Events {
 
 /// Convenience enum containing all the actions that can be executed by executors.
 pub enum Actions {
-    FlashbotsBundle(FlashbotsBundle),
+    // FlashbotsBundle(FlashbotsBundle),
+    SubmitTxToFlashbots(EthereumTypedTransaction<TxEip4844>),
     SubmitTxToMempool(SubmitTxToMempool),
 }

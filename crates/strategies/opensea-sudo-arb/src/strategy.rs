@@ -158,13 +158,9 @@ impl<M: Middleware + 'static> OpenseaSudoArb<M> {
     async fn process_new_block_event(&mut self, event: NewBlock) -> Result<()> {
         info!("processing new block {}", event.number);
         // Find new pools tthat were created in the last block.
-        let new_pools = self
-            .get_new_pools(event.number.as_u64(), event.number.as_u64())
-            .await?;
+        let new_pools = self.get_new_pools(event.number, event.number).await?;
         // Find existing pools that were touched in the last block.
-        let touched_pools = self
-            .get_touched_pools(event.number.as_u64(), event.number.as_u64())
-            .await?;
+        let touched_pools = self.get_touched_pools(event.number, event.number).await?;
         // Get quotes for all new and touched pools and update state.
         let quotes = self
             .get_quotes_for_pools([new_pools, touched_pools].concat())
@@ -233,7 +229,7 @@ impl<M: Middleware + 'static> OpenseaSudoArb<M> {
                 self.pool_bids.insert(pool_address, quote.price);
                 self.sudo_pools
                     .entry(quote.nft_address)
-                    .or_insert(vec![])
+                    .or_default()
                     .push(pool_address);
             }
             // If a quote is unavailable, remove from both the pool_bids and the sudo_pools maps.

@@ -3,8 +3,8 @@ use anyhow::Result;
 use async_trait::async_trait;
 use ethers::signers::Signer;
 use jsonrpsee::http_client::{
-    transport::{self},
     HttpClientBuilder,
+    transport::{self},
 };
 use mev_share::rpc::{FlashbotsSignerLayer, MevApiClient, SendBundleRequest};
 
@@ -19,7 +19,7 @@ impl MevshareExecutor {
     pub fn new(signer: impl Signer + Clone + 'static) -> Self {
         // Set up flashbots-style auth middleware
         let http = HttpClientBuilder::default()
-            .set_middleware(
+            .set_rpc_middleware(
                 tower::ServiceBuilder::new()
                     .map_err(transport::Error::Http)
                     .layer(FlashbotsSignerLayer::new(signer)),

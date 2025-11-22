@@ -5,16 +5,47 @@ members = [
     "crates/artemis-core",
     "crates/generator",
     "crates/strategies/*",
-    "crates/clients/*", 
+    "crates/clients/*",
     "examples/*",
+    "bin/parser",
+    "crates/constants",
+    "crates/flashbots",
 ]
+package.edition = "2024"
+resolver = "3"
 
-default-members = ["bin/artemis", "bin/cli"]
+default-members = ["bin/artemis", "bin/cli", "bin/parser"]
 
 [workspace.dependencies]
 ## eth
-ethers = { version = "2", features = ["ws", "rustls"]}
+ethers = { version = "2", features = ["ws", "rustls"] }
 ethers-signers = "2.0"
+
+alloy = { version = "1.1.2" }
+async-trait = { version = "0.1.89" }
+tokio = { version = "1.47.1", features = ["full"] }
+anyhow = { version = "1.0.99" }
+tracing = "0.1.41"
+tracing-subscriber = "0.3.16"
+clap = { version = "4.2.5", features = ["derive"] }
+futures = "0.3.27"
+reqwest = { version = "0.11.14", default-features = false, features = [
+    "rustls-tls",
+] }
+dashmap = "6.1.0"
+
+## rpc
+jsonrpsee = { version = "0.26", features = ["client", "async-client"] }
+
+## serde 
+toml = { version = "0.9.8" }
+
+serde = { version = "1.0" }
+serde_json = { version = "1.0" }
+
+## Workspace crates
+artemis-core = { path = "crates/artemis-core" }
+artemis-flashbots = { path = "crates/flashbots" }
 
 
 [profile.release]
@@ -22,4 +53,3 @@ panic = 'abort'
 
 [profile.dev]
 panic = 'abort'
-

@@ -8,6 +8,7 @@ target/
 # Solidity compiler 
 cache/
 out/
+build/
 
 # broadcast logs 
 broadcast/
@@ -16,3 +17,7 @@ monitoring/grafana/data/
 
 # Dotenv file
 .env
+
+# Configuration files
+configs/
+artemis_config.json

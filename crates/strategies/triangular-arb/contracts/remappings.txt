@@ -1,0 +1,3 @@
+forge-std/=lib/forge-std/src/
+uniswap-v2-core/=lib/uniswap-v2-core/contracts/
+uniswap-v2-periphery/=lib/uniswap-v2-periphery/contracts/

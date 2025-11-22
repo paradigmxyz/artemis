@@ -1,5 +1,5 @@
 FROM lukemathwalker/cargo-chef:latest-rust-1 AS chef
-WORKDIR app
+WORKDIR /app
 ## Planner stage: Cache dependencies
 FROM chef AS planner
 COPY . .
@@ -18,7 +18,7 @@ RUN cargo build --release
 
 ## Runtime stage: Copy binary to new image and run 
 FROM ubuntu:20.04 AS runtime
-WORKDIR app
+WORKDIR /app
 COPY --from=builder /app/target/release/artemis /usr/local/bin
 # Install openssl and ca-certificates
 RUN apt-get update && apt install -y openssl && apt install -y ca-certificates

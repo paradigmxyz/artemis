@@ -32,3 +32,5 @@ fmt:
 clippy: 
     cargo clippy --all --all-features
 
+run:
+    cargo run --release 

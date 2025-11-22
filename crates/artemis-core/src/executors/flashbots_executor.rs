@@ -1,75 +1,42 @@
-use std::sync::Arc;
-
+use alloy::{consensus::TxEip1559, providers::Provider, signers::Signer};
 use anyhow::Result;
 use async_trait::async_trait;
-use ethers::{
-    providers::Middleware, signers::Signer, types::transaction::eip2718::TypedTransaction,
-};
-use ethers_flashbots::{BundleRequest, FlashbotsMiddleware};
-use reqwest::Url;
-use tracing::error;
 
 use crate::types::Executor;
+use artemis_flashbots::FlashbotsRelay;
 
-/// A Flashbots executor that sends transactions to the Flashbots relay.
-pub struct FlashbotsExecutor<M, S> {
-    /// The Flashbots middleware.
-    fb_client: FlashbotsMiddleware<Arc<M>, S>,
-
-    /// The signer to sign transactions before sending to the relay.
-    tx_signer: S,
+pub struct SubmitTxToFlashbots {
+    pub tx: TxEip1559,
 }
 
-/// A bundle of transactions to send to the Flashbots relay.
-pub type FlashbotsBundle = Vec<TypedTransaction>;
+pub struct FlashbotsExecutor<P, S> {
+    provider: P,
+    fb_relay: FlashbotsRelay<S>,
+}
 
-impl<M: Middleware, S: Signer> FlashbotsExecutor<M, S> {
-    pub fn new(client: Arc<M>, tx_signer: S, relay_signer: S, relay_url: impl Into<Url>) -> Self {
-        let fb_client = FlashbotsMiddleware::new(client, relay_url, relay_signer);
-        Self {
-            fb_client,
-            tx_signer,
-        }
+impl<P, S: Signer> FlashbotsExecutor<P, S> {
+    pub fn new(provider: P, relay_signer: S, relay_url: String) -> Result<Self> {
+        let fb_relay = FlashbotsRelay::new(relay_signer, relay_url)?;
+        Ok(Self { provider, fb_relay })
     }
 }
 
 #[async_trait]
-impl<M, S> Executor<FlashbotsBundle> for FlashbotsExecutor<M, S>
-where
-    M: Middleware + 'static,
-    M::Error: 'static,
-    S: Signer + 'static,
+impl<P: Provider, S: Signer + Send + Sync> Executor<SubmitTxToFlashbots>
+    for FlashbotsExecutor<P, S>
 {
-    /// Send a bundle to transactions to the Flashbots relay.
-    async fn execute(&self, action: FlashbotsBundle) -> Result<()> {
-        // Add txs to bundle.
-        let mut bundle = BundleRequest::new();
+    // Send a bundle to transactions to the Flashbots relay.
+    async fn execute(&self, action: SubmitTxToFlashbots) -> Result<()> {
+        let block_number = self.provider.get_block_number().await?;
 
-        // Sign each transaction in bundle.
-        for tx in action {
-            let signature = self.tx_signer.sign_transaction(&tx).await?;
-            bundle.add_transaction(tx.rlp_signed(&signature));
-        }
-
-        // Simulate bundle.
-        let block_number = self.fb_client.get_block_number().await?;
-        let bundle = bundle
-            .set_block(block_number + 1)
-            .set_simulation_block(block_number)
-            .set_simulation_timestamp(0);
-
-        let simulated_bundle = self.fb_client.simulate_bundle(&bundle).await;
-
-        if let Err(simulate_error) = simulated_bundle {
-            error!("Error simulating bundle: {:?}", simulate_error);
-        }
-
-        // Send bundle.
-        let pending_bundle = self.fb_client.send_bundle(&bundle).await;
-
-        if let Err(send_error) = pending_bundle {
-            error!("Error sending bundle: {:?}", send_error);
-        }
+        match self.fb_relay.send_private_tx(action.tx, block_number).await {
+            Ok(response) => {
+                tracing::info!("Private transaction sent successfully: {:?}", response);
+            }
+            Err(err) => {
+                tracing::error!("Failed to send private transaction to relay: {:?}", err);
+            }
+        };
 
         Ok(())
     }

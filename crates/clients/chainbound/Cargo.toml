@@ -7,14 +7,15 @@ repository = "https://github.com/paradigmxyz/artemis"
 readme = "README.md"
 
 [dependencies]
+alloy.workspace = true
+anyhow.workspace = true
 artemis-core = { path = "../../artemis-core" }
-ethers = {  version = "2", features = ["ws", "rustls"] }
-fiber = { version = "0.3.3", git = "https://github.com/chainbound/fiber-rs" }
+
+fiber = { version = "0.8.1", git = "https://github.com/chainbound/fiber-rs" }
 serde_json = { version = "1.0", features = ["arbitrary_precision"] }
 tokio = { version = "1.18", features = ["full"] }
 async-trait = "0.1.64"
 serde = "1.0.152"
-anyhow = "1.0.70"
 futures = "0.3"
 tracing = "0.1.37"
 reqwest = "0.11.20"

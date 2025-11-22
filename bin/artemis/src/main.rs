@@ -1,105 +1,91 @@
-use anyhow::Result;
-use clap::Parser;
-use ethers::types::H160;
-use opensea_v2::client::{OpenSeaApiConfig, OpenSeaV2Client};
+use alloy::providers::WsConnect;
+use anyhow::{Context, Result};
+use artemis_core::executors::flashbots_executor::{FlashbotsExecutor, SubmitTxToFlashbots};
 
-use ethers::prelude::MiddlewareBuilder;
-use ethers::providers::{Provider, Ws};
+use alloy::{providers::ProviderBuilder, signers::local::PrivateKeySigner};
 
-use artemis_core::collectors::block_collector::BlockCollector;
-use artemis_core::collectors::opensea_order_collector::OpenseaOrderCollector;
-use artemis_core::executors::mempool_executor::MempoolExecutor;
-use ethers::signers::{LocalWallet, Signer};
-use opensea_sudo_arb::strategy::OpenseaSudoArb;
-use opensea_sudo_arb::types::{Action, Config, Event};
+use triangular_arb::config::StrategyConfig;
+use triangular_arb::strategy::TriangularArbitrageStrategy;
+use triangular_arb::types::uniswap_v2_log_filter;
+use triangular_arb::types::{Action, Event};
+
+use artemis_core::collectors::log_collector::BlockLogCollector;
+// use opensea_sudo_arb::types::{Action, Config, Event};
 use tracing::{info, Level};
-use tracing_subscriber::{filter, prelude::*};
 
-use std::str::FromStr;
-use std::sync::Arc;
+use std::path::Path;
 
 use artemis_core::engine::Engine;
 use artemis_core::types::{CollectorMap, ExecutorMap};
+use serde::Deserialize;
 
-/// CLI Options.
-#[derive(Parser, Debug)]
-pub struct Args {
-    /// Ethereum node WS endpoint.
-    #[arg(long)]
-    pub wss: String,
-
-    /// Key for the OpenSea API.
-    #[arg(long)]
-    pub opensea_api_key: String,
-
-    /// Private key for sending txs.
-    #[arg(long)]
-    pub private_key: String,
-
-    /// Address of the arb contract.
-    #[arg(long)]
-    pub arb_contract_address: String,
-
-    /// Percentage of profit to pay in gas.
-    #[arg(long)]
-    pub bid_percentage: u64,
+#[derive(Debug, Deserialize)]
+struct ArtemisConfig {
+    // The private key of the wallet to use for signing transactions.
+    pub eth_private_key: String,
+    // The private key of the wallet to use for signing Flashbots relay requests.
+    pub relay_private_key: String,
+    // The address of the Ethereum RPC node.
+    pub rpc: String,
+    // The URL of the Flashbots relay.
+    pub flashbots_relay_url: String,
+    // The percentage of profit to pay in gas.
+    pub _bid_percentage: u64,
+    // The API key for OpenSea.
+    pub _opensea_api_key: String,
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     // Set up tracing and parse args.
-    let filter = filter::Targets::new()
-        .with_target("opensea_sudo_arb", Level::INFO)
-        .with_target("artemis_core", Level::INFO);
-    tracing_subscriber::registry()
-        .with(tracing_subscriber::fmt::layer())
-        .with(filter)
-        .init();
+    tracing_subscriber::fmt()
+        .with_max_level(Level::INFO) // Set the maximum level to record events
+        .init(); // Initialize the global default subscriber
 
-    let args = Args::parse();
+    let config_file = "artemis_config.json";
+    let config =
+        serde_json::from_str::<ArtemisConfig>(std::fs::read_to_string(config_file)?.as_str())?;
 
-    // Set up ethers provider.
-    let ws = Ws::connect(args.wss).await?;
-    let provider = Provider::new(ws);
-
-    let wallet: LocalWallet = args.private_key.parse().unwrap();
-    let address = wallet.address();
-
-    let provider = Arc::new(provider.nonce_manager(address).with_signer(wallet));
-
-    // Set up opensea client.
-    let opensea_client = OpenSeaV2Client::new(OpenSeaApiConfig {
-        api_key: args.opensea_api_key.clone(),
-    });
+    // Set up alloy provider.
+    let connect = WsConnect::new(&config.rpc);
+    let provider = ProviderBuilder::default()
+        .connect_ws(connect)
+        .await
+        .context("failed to create ws-provider")?;
 
     // Set up engine.
     let mut engine: Engine<Event, Action> = Engine::default();
 
-    // Set up block collector.
-    let block_collector = Box::new(BlockCollector::new(provider.clone()));
-    let block_collector = CollectorMap::new(block_collector, Event::NewBlock);
-    engine.add_collector(Box::new(block_collector));
+    // Set up triangular arbitrage strategy.
+    let strategy_config =
+        StrategyConfig::from_file(Path::new("./configs/triangular_arbitrage.sepolia.toml"))?;
+    tracing::info!("strategy_config: {strategy_config:?}");
+    let triangular_arb_strategy = Box::new(
+        TriangularArbitrageStrategy::new(provider.clone(), strategy_config.clone()).await?,
+    );
+    engine.add_strategy(triangular_arb_strategy);
 
-    // Set up opensea collector.
-    let opensea_collector = Box::new(OpenseaOrderCollector::new(args.opensea_api_key));
-    let opensea_collector =
-        CollectorMap::new(opensea_collector, |e| Event::OpenseaOrder(Box::new(e)));
-    engine.add_collector(Box::new(opensea_collector));
-
-    // Set up opensea sudo arb strategy.
-    let config = Config {
-        arb_contract_address: H160::from_str(&args.arb_contract_address)?,
-        bid_percentage: args.bid_percentage,
-    };
-    let strategy = OpenseaSudoArb::new(Arc::new(provider.clone()), opensea_client, config);
-    engine.add_strategy(Box::new(strategy));
+    // Set up up block log collector.
+    let filter = uniswap_v2_log_filter(strategy_config.whitelisted_pairs.into_iter());
+    let block_log_collector = Box::new(BlockLogCollector::new(provider.clone(), filter));
+    let block_log_collector = CollectorMap::new(block_log_collector, Event::BlockLogs);
+    engine.add_collector(Box::new(block_log_collector));
 
     // Set up flashbots executor.
-    let executor = Box::new(MempoolExecutor::new(provider.clone()));
-    let executor = ExecutorMap::new(executor, |action| match action {
-        Action::SubmitTx(tx) => Some(tx),
+    let _eth_signer: PrivateKeySigner = config.eth_private_key.parse()?;
+    let relay_signer: PrivateKeySigner = config.relay_private_key.parse()?;
+
+    let fb_executor = Box::new(FlashbotsExecutor::new(
+        provider.clone(),
+        relay_signer,
+        config.flashbots_relay_url,
+    )?);
+
+    let fb_executor = ExecutorMap::new(fb_executor, |action: Action| match action {
+        Action::SubmitTxToFlashbots(tx) => Some(SubmitTxToFlashbots { tx }),
+        _ => None,
     });
-    engine.add_executor(Box::new(executor));
+    engine.add_executor(Box::new(fb_executor));
 
     // Start engine.
     if let Ok(mut set) = engine.run().await {

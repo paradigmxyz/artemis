@@ -124,7 +124,7 @@ fn format_code<P: AsRef<Path>>(crate_name: P) -> Result<(), Error> {
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
-        eprintln!("rustfmt error:\n{}", stderr);
+        eprintln!("rustfmt error:\n{stderr}");
     }
 
     Ok(())
@@ -133,7 +133,7 @@ fn format_code<P: AsRef<Path>>(crate_name: P) -> Result<(), Error> {
 fn generate_cargo_toml_code(crate_name: &str, dependencies: &[(&str, &str)]) -> String {
     let dependencies_str: String = dependencies
         .iter()
-        .map(|(name, version)| format!("{} = \"{}\"", name, version))
+        .map(|(name, version)| format!("{name} = \"{version}\""))
         .collect::<Vec<String>>()
         .join("\n");
 

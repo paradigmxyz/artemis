@@ -8,15 +8,13 @@ edition = "2021"
 ## eth
 artemis-core = { path = "../../artemis-core" }
 ethers.workspace = true
+anyhow.workspace = true
 bindings = { path = "./bindings" }
-opensea-stream = { git = "https://github.com/FrankieIsLost/opensea-stream-rs"}
+opensea-stream = { git = "https://github.com/FrankieIsLost/opensea-stream-rs" }
 opensea-v2 = { path = "../../clients/opensea-v2" }
 
 ## async
-async-trait = "0.1.64"
+async-trait.workspace = true
 
 ## misc
-anyhow = "1.0.70"
 tracing = "0.1.37"
-
-
