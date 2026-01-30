@@ -10,11 +10,15 @@ members = [
 ]
 
 default-members = ["bin/artemis", "bin/cli"]
+resolver = "2"
 
 [workspace.dependencies]
 ## eth
 ethers = { version = "2", features = ["ws", "rustls"]}
 ethers-signers = "2.0"
+
+## serialization
+serde = { version = "=1.0.163", features = ["derive"] }
 
 
 [profile.release]
